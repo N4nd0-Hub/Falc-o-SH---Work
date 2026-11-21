@@ -96,7 +96,7 @@ export function gerarRelatorio(opts: {
   const acervos = opts.acervos || [];
   const arquivos = opts.arquivos.filter(a => a.texto && a.texto.trim().length > 200).map(a => {
     // junta palavras quebradas no fim da linha ("habili-\ntação") e limpa ruído comum de OCR
-    const orig = a.texto.replace(/([A-Za-zÀ-ú])-\s*\n\s*([a-zà-ú])/g, "$1$2").replace(/[|“”"]+/g, " ").replace(/\s+/g, " ");
+    const orig = a.texto.replace(/([A-Za-zÀ-ú])-\s*\n\s*([a-zà-ú])/g, "$1$2").replace(/[|“”"]+/g, " ").replace(/(\d)\s?m[?ª](?![a-z])/gi, "$1 m²").replace(/(\d)\s?m[º°](?![a-z])/gi, "$1 m³").replace(/\s+/g, " ");
     return { titulo: a.titulo, orig, n: norm(orig) };
   });
   const editalLido = arquivos.length > 0;

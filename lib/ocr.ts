@@ -12,13 +12,14 @@ let agendador: Promise<Scheduler> | null = null;
 async function obterAgendador(aoBaixar?: (s: string) => void): Promise<Scheduler> {
   if (!agendador) {
     agendador = (async () => {
-      const T = await import("tesseract.js");
+      const M = await import("tesseract.js") as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+      const T = (typeof M.createWorker === "function" ? M : M.default) as unknown as typeof import("tesseract.js");
       aoBaixar?.("Preparando o leitor de imagens (só demora na primeira vez)…");
       const s = T.createScheduler() as unknown as Scheduler;
       const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
       const workers = await Promise.all(Array.from({ length: n }, () => T.createWorker("por", 1)));
       for (const w of workers) {
-        await w.setParameters({ preserve_interword_spaces: "1", tessedit_pageseg_mode: T.PSM.AUTO });
+        await w.setParameters({ preserve_interword_spaces: "1", tessedit_pageseg_mode: (T.PSM?.AUTO ?? "3") as never });
         s.addWorker(w);
       }
       return s;
