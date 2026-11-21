@@ -5,6 +5,7 @@ import { Shell } from "@/components/Sidebar";
 import { sb } from "@/lib/supabase";
 import { lerAcervo, raizes, fmtQ, TIPOS_ACERVO, type Acervo, type Obra, type Servico, type TipoAcervo } from "@/lib/acervo";
 import { lerLinhasPdf } from "@/lib/pdf-cliente";
+import { lerImagemComOcr, lerPdfComOcr } from "@/lib/ocr";
 import { brl } from "@/lib/dados";
 
 export default function AcervoPage() {
@@ -86,16 +87,24 @@ function AcervoModal({ inicial, fechar, salvo }: { inicial: Partial<Acervo>; fec
 
   async function escolher(f: File | null) {
     setArquivo(f); setAviso("");
-    if (!f || !/\.pdf$/i.test(f.name)) return;
+    if (!f) return;
+    const imagem = /^image\//.test(f.type);
+    if (!imagem && !/\.pdf$/i.test(f.name)) return;
     setLendo(true);
     try {
-      const { linhas } = await lerLinhasPdf(f);
+      let linhas: string[] = [], ocr = 0, conf = 100;
+      if (!imagem) linhas = (await lerLinhasPdf(f)).linhas;
+      if (imagem || linhas.join("").replace(/\s+/g, "").length < 300) {
+        setAviso("Documento escaneado: lendo a imagem com OCR… (alguns segundos por página)");
+        const r = imagem ? await lerImagemComOcr(f, p => setAviso(p.fase)) : await lerPdfComOcr(await f.arrayBuffer(), { onProgress: p => setAviso(p.fase) });
+        linhas = r.linhas; ocr = r.paginasOcr; conf = r.confianca;
+      }
       const lido = lerAcervo(linhas);
       const total = lido.obras.reduce((s, o) => s + o.servicos.length, 0);
-      if (linhas.join("").trim().length < 200) setAviso("Este PDF parece ser escaneado (só imagem): preencha os serviços principais à mão abaixo.");
-      else setAviso(total ? `Li ${lido.obras.length} obra(s) e ${total} serviço(s). Confira as descrições e quantidades antes de salvar.` : "Não encontrei serviços com quantidade no texto. Preencha os principais à mão.");
+      const sufixo = ocr ? ` Lido por OCR (${ocr} pág., qualidade ${conf}%): confira números e descrições com atenção.` : "";
+      setAviso(total ? `Li ${lido.obras.length} obra(s) e ${total} serviço(s).${sufixo || " Confira as descrições e quantidades antes de salvar."}` : `Não encontrei serviços com quantidade.${sufixo} Preencha os principais à mão.`);
       setA(x => ({ ...x, ...lido, titulo: lido.titulo || x.titulo, obras: lido.obras.length ? lido.obras : x.obras }));
-    } catch { setAviso("Não consegui ler o PDF automaticamente. Preencha à mão."); } finally { setLendo(false); }
+    } catch { setAviso("Não consegui ler o arquivo automaticamente. Preencha à mão."); } finally { setLendo(false); }
   }
 
   async function salvar() {
@@ -123,7 +132,7 @@ function AcervoModal({ inicial, fechar, salvo }: { inicial: Partial<Acervo>; fec
     <div className="row" style={{ justifyContent: "space-between" }}><h2>{novo ? "Adicionar acervo" : "Editar acervo"}</h2><button className="btn small" onClick={fechar}><X /></button></div>
     <div className="dropzone" onClick={() => input.current?.click()}>
       {lendo ? <LoaderCircle className="spin" /> : <FileUp />}<b>{lendo ? "Lendo o PDF…" : arquivo ? arquivo.name : inicial.arquivo_nome ? `Arquivo atual: ${inicial.arquivo_nome}` : "Clique para escolher o PDF da CAT, CAO ou atestado"}</b>
-      <span className="help">O sistema tenta ler sozinho os serviços e as quantidades.</span>
+      <span className="help">PDF ou foto. O sistema lê sozinho os serviços e quantidades, inclusive de documentos escaneados.</span>
       <input ref={input} type="file" hidden accept="application/pdf,image/*" onChange={e => escolher(e.target.files?.[0] || null)} />
     </div>
     {aviso && <div className="notice info"><CheckCircle2 /><div>{aviso}</div></div>}

@@ -12,30 +12,32 @@ function tipoArquivo(b: Uint8Array) {
   return "outro";
 }
 
-async function textoPdf(nome: string, dados: Uint8Array): Promise<ArquivoTexto> {
+async function textoPdf(nome: string, dados: Uint8Array, origem?: ArquivoTexto["origem"]): Promise<ArquivoTexto> {
   try {
     const pdf = await getDocumentProxy(dados);
-    const { totalPages, text } = await extractText(pdf, { mergePages: true });
-    const t = String(text || "");
-    const aviso = t.trim().length < 200 ? "PDF sem texto (provavelmente digitalizado como imagem). Leia manualmente." : undefined;
-    return { titulo: nome, paginas: totalPages, texto: t.slice(0, LIMITE_TEXTO), aviso };
+    const { totalPages, text } = await extractText(pdf, { mergePages: false });
+    const paginas = (text as string[]).map(t => String(t || ""));
+    const semTexto = paginas.map((t, i) => (t.replace(/\s+/g, "").length < 80 ? i + 1 : 0)).filter(Boolean);
+    const t = paginas.join("\n");
+    const aviso = semTexto.length === totalPages ? "PDF escaneado (só imagem)." : semTexto.length ? `${semTexto.length} de ${totalPages} páginas são imagem (escaneadas).` : undefined;
+    return { titulo: nome, paginas: totalPages, texto: t.slice(0, LIMITE_TEXTO), aviso, origem, semTexto: semTexto.length ? semTexto : undefined };
   } catch {
-    return { titulo: nome, paginas: 0, texto: "", aviso: "Não consegui abrir este PDF." };
+    return { titulo: nome, paginas: 0, texto: "", aviso: "Não consegui abrir este PDF.", origem };
   }
 }
 
-export async function extrairTextos(entradas: { nome: string; dados?: Uint8Array; erro?: string }[]): Promise<ArquivoTexto[]> {
+export async function extrairTextos(entradas: { nome: string; n?: number; dados?: Uint8Array; erro?: string }[]): Promise<ArquivoTexto[]> {
   const saida: ArquivoTexto[] = [];
   for (const e of entradas) {
     if (!e.dados) { saida.push({ titulo: e.nome, paginas: 0, texto: "", aviso: e.erro || "Arquivo indisponível." }); continue; }
     const tipo = tipoArquivo(e.dados);
-    if (tipo === "pdf") saida.push(await textoPdf(e.nome, e.dados));
+    if (tipo === "pdf") saida.push(await textoPdf(e.nome, e.dados, e.n != null ? { n: e.n } : undefined));
     else if (tipo === "zip") {
       try {
         const arquivos = unzipSync(e.dados, { filter: f => /\.pdf$/i.test(f.name) && f.originalSize < 40 * 1024 * 1024 });
         const nomes = Object.keys(arquivos).slice(0, 12);
         if (!nomes.length) saida.push({ titulo: e.nome, paginas: 0, texto: "", aviso: "Arquivo compactado sem PDFs dentro." });
-        for (const n of nomes) saida.push(await textoPdf(`${e.nome} › ${n.split("/").pop()}`, arquivos[n]));
+        for (const n of nomes) saida.push(await textoPdf(`${e.nome} › ${n.split("/").pop()}`, arquivos[n], e.n != null ? { n: e.n, interno: n } : undefined));
       } catch { saida.push({ titulo: e.nome, paginas: 0, texto: "", aviso: "Não consegui abrir o arquivo compactado (ZIP)." }); }
     } else if (tipo === "rar" || tipo === "7z") {
       saida.push({ titulo: e.nome, paginas: 0, texto: "", aviso: `Arquivo compactado em ${tipo.toUpperCase()}: baixe, descompacte e envie o PDF do edital manualmente.` });

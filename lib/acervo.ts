@@ -71,7 +71,8 @@ export function lerAcervo(linhas: string[]): Omit<Acervo, "id" | "arquivo_path" 
   }
 
   // Planilha de atestado (linhas com item, código, fonte, unidade e quantidade)
-  const plan = lerPlanilha(linhas);
+  let plan = lerPlanilha(linhas);
+  if (!plan.length) plan = lerPlanilhaOcr(linhas);
   if (plan.length) {
     const contratante = /CONTRATANTE:\s*Nome:\s*(.+?)\s+CNPJ/i.exec(texto)?.[1];
     const objeto = /Objeto:\s*(.+?)\s+(?:PLANILHA|Per[íi]odo|$)/i.exec(texto)?.[1];
@@ -121,6 +122,26 @@ export function lerPlanilha(linhas: string[]): Servico[] {
     quantidade: num(i.m[6]),
     origem: "Planilha" as const,
   })).filter(s => s.quantidade > 0);
+}
+
+/** Planilha vinda de OCR: códigos e números de item costumam sair errados; a referência é a fonte (SEINFRA, SINAPI…) + unidade + quantidade no fim da linha. */
+export function lerPlanilhaOcr(linhas: string[]): Servico[] {
+  const re = /^(.*?)\s*(SEINFRA|SINAPI|ORSE|SICRO\s*\d?|COMPOSI[ÇC][ÕO]ES\s+PR[ÓO]PRIAS|PR[ÓO]PRIAS?)\.?\s*[|\][]?\s*(M2|M3|M²|M³|M|UN|UND|KG|CJ|VB|m2|m3|m²|m³|m|un|und|kg)\s*[|\][]?\s*([\d.,oO]{2,})[\])|.:]*\s*$/i;
+  const saida: Servico[] = [];
+  for (const bruta of linhas) {
+    const l = bruta.replace(/\s+/g, " ").trim();
+    const m = re.exec(l);
+    if (!m) continue;
+    const tokens = m[1].replace(/[[\]|“”"]/g, " ").trim().split(" ");
+    // descarta número do item e código no começo (ex.: "1.1 C1937", "41 C2426", lixo de OCR curto)
+    while (tokens.length > 2 && (/\d/.test(tokens[0]) || tokens[0].length <= 3) && tokens[0].length <= 7 && !/^[A-ZÀ-Ú]{4,}$/.test(tokens[0])) tokens.shift();
+    const descricao = limpa(tokens.join(" "));
+    let q = m[4].replace(/[oO]/g, "0");
+    const quantidade = q.includes(",") ? num(q) : /^\d{3,}$/.test(q) ? Number(q) / 100 : Number(q.replace(/\./g, ""));
+    if (!descricao || descricao.length < 6 || !Number.isFinite(quantidade) || quantidade <= 0) continue;
+    saida.push({ descricao, unidade: unidade(m[3]), quantidade, origem: "Planilha" });
+  }
+  return saida;
 }
 
 // ---------- comparação com o edital ----------

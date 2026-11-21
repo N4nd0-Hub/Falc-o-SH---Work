@@ -7,7 +7,7 @@ import { Shell } from "@/components/Sidebar";
 import { brl, carregarDocumentos, carregarEmpresa, dataHora, quantoFalta, SITUACOES } from "@/lib/dados";
 import { sb, type Licitacao } from "@/lib/supabase";
 import { gerarRelatorio, type ArquivoTexto, type Relatorio, type Situacao } from "@/lib/requisitos";
-import { lerPdfNoNavegador } from "@/lib/pdf-cliente";
+import { baixarArquivoEdital, ehDesenho, lerImagemComOcr, lerPdfComOcr, type ProgressoOcr } from "@/lib/ocr";
 import type { Arquivo } from "@/lib/pncp";
 import { fmtQ, type Acervo } from "@/lib/acervo";
 
@@ -29,6 +29,7 @@ export default function LicitacaoPage({ params }: { params: Promise<{ id: string
   const [lic, setLic] = useState<Licitacao | null | undefined>(undefined);
   const [det, setDet] = useState<Detalhes | null>(null), [detErro, setDetErro] = useState(false);
   const [rel, setRel] = useState<Relatorio | null>(null), [gerando, setGerando] = useState<string>(""), [erro, setErro] = useState("");
+  const [prog, setProg] = useState<ProgressoOcr | null>(null); const cancelar = useRef<AbortController | null>(null);
   const [orcs, setOrcs] = useState<Orc[]>([]), [notas, setNotas] = useState("");
   const upload = useRef<HTMLInputElement>(null);
 
@@ -61,19 +62,58 @@ export default function LicitacaoPage({ params }: { params: Promise<{ id: string
     if (lic?.situacao === "interesse") setLic({ ...lic, situacao: "analisando" });
     setGerando("");
   }
+  const LIMITE_PAGINAS_OCR = 150;
+  async function lerEscaneados(arquivos: ArquivoTexto[]) {
+    if (!lic) return arquivos;
+    const precisam = arquivos.filter(a => a.origem && a.semTexto?.length && !ehDesenho(a.titulo));
+    if (!precisam.length) return arquivos;
+    const cache = { ...((lic as Licitacao & { ocr?: Record<string, string> }).ocr || {}) };
+    const ctrl = new AbortController(); cancelar.current = ctrl;
+    let usadas = 0, mudou = false;
+    for (const a of precisam) {
+      const chave = `${a.origem!.n}|${a.origem!.interno || ""}`;
+      if (cache[chave]) { a.texto = cache[chave]; a.ocr = true; a.aviso = "Escaneado — lido por OCR (guardado de uma leitura anterior)."; continue; }
+      if (ctrl.signal.aborted || usadas >= LIMITE_PAGINAS_OCR) { a.aviso = "Escaneado — não lido (limite de páginas ou cancelado)."; continue; }
+      const paginas = a.semTexto!.slice(0, LIMITE_PAGINAS_OCR - usadas); usadas += paginas.length;
+      setGerando(`Este edital é escaneado (imagem). Lendo “${a.titulo}” com OCR… (≈ 3 a 6 segundos por página)`);
+      try {
+        const bytes = await baixarArquivoEdital(`/api/pncp/arquivo?cnpj=${lic.orgao_cnpj}&ano=${lic.ano}&seq=${lic.sequencial}&n=${a.origem!.n}`, a.origem!.interno);
+        const r = await lerPdfComOcr(bytes, { somente: paginas, onProgress: setProg, signal: ctrl.signal });
+        a.texto = r.texto; a.ocr = true; a.semTexto = undefined;
+        if (r.cancelado) { a.aviso = `Escaneado — lido só em parte (${r.paginasOcr} de ${paginas.length} páginas): você parou a leitura.`; continue; }
+        a.aviso = `Escaneado — lido por OCR (${r.paginasOcr} pág., qualidade ${r.confianca}%).${r.confianca < 60 ? " Imagem ruim: confira com atenção." : ""}`;
+        cache[chave] = r.texto; mudou = true;
+      } catch (e) {
+        a.aviso = e instanceof DOMException && e.name === "AbortError" ? "Escaneado — leitura cancelada." : "Escaneado — não consegui ler com OCR.";
+      }
+    }
+    setProg(null); cancelar.current = null;
+    if (mudou) { await sb().from("licitacoes").update({ ocr: cache }).eq("id", id); setLic(l => l && ({ ...l, ocr: cache } as Licitacao)); }
+    return arquivos;
+  }
   async function gerarAutomatico() {
     if (!lic) return; setErro(""); setGerando("Baixando e lendo o edital no PNCP… (pode levar até 1 minuto)");
     try {
       const r = await fetch("/api/edital/texto", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cnpj: lic.orgao_cnpj, ano: lic.ano, seq: lic.sequencial }) });
       const j = await r.json() as { arquivos?: ArquivoTexto[]; erro?: string };
-      await relatorioCom(j.arquivos || []);
+      const arquivos = await lerEscaneados(j.arquivos || []);
+      await relatorioCom(arquivos);
       if (j.erro) setErro(j.erro);
-    } catch { setErro("Não consegui ler o edital agora. Você pode enviar o PDF manualmente."); await relatorioCom([]); }
+    } catch { setProg(null); setErro("Não consegui ler o edital agora. Você pode enviar o PDF manualmente."); await relatorioCom([]); }
   }
   async function gerarComArquivos(files: FileList | null) {
-    if (!files?.length) return; setErro(""); setGerando("Lendo o PDF enviado…");
-    try { const lidos = await Promise.all([...files].map(lerPdfNoNavegador)); await relatorioCom(lidos); }
-    catch { setGerando(""); setErro("Não consegui ler este arquivo. Envie um PDF."); }
+    if (!files?.length) return; setErro("");
+    const ctrl = new AbortController(); cancelar.current = ctrl;
+    try {
+      const lidos: ArquivoTexto[] = [];
+      for (const f of [...files]) {
+        setGerando(`Lendo “${f.name}”… páginas escaneadas passam pelo OCR.`);
+        const r = /^image\//.test(f.type) ? await lerImagemComOcr(f, setProg) : await lerPdfComOcr(await f.arrayBuffer(), { onProgress: setProg, signal: ctrl.signal });
+        lidos.push({ titulo: f.name, paginas: r.paginas, texto: r.texto, ocr: r.paginasOcr > 0, aviso: r.paginasOcr ? `${r.paginasOcr} página(s) lida(s) por OCR (qualidade ${r.confianca}%).` : undefined });
+      }
+      setProg(null); cancelar.current = null;
+      await relatorioCom(lidos);
+    } catch (e) { setProg(null); setGerando(""); setErro(e instanceof DOMException && e.name === "AbortError" ? "Leitura cancelada." : "Não consegui ler este arquivo. Envie um PDF ou foto."); }
   }
   async function novoOrcamento() {
     if (!lic) return;
@@ -134,12 +174,15 @@ export default function LicitacaoPage({ params }: { params: Promise<{ id: string
         <div><h2>Relatório: a empresa está habilitada?</h2><p className="muted" style={{ margin: 0 }}>O sistema lê o edital, encontra os documentos pedidos e confere com o que está no cofre.</p></div>
         <div className="row no-print">
           <button className="btn primary big" disabled={!!gerando} onClick={gerarAutomatico}>{gerando ? <LoaderCircle className="spin" /> : <FileSearch />} {rel ? "Gerar de novo" : "Gerar relatório do que falta"}</button>
-          <button className="btn" disabled={!!gerando} onClick={() => upload.current?.click()}><FileUp /> Usar PDF que eu tenho</button>
+          <button className="btn" disabled={!!gerando} onClick={() => upload.current?.click()}><FileUp /> Usar PDF ou foto que eu tenho</button>
           {rel && <button className="btn" onClick={() => window.print()}><Printer /> Imprimir</button>}
-          <input ref={upload} type="file" accept="application/pdf" multiple hidden onChange={e => { gerarComArquivos(e.target.files); e.currentTarget.value = ""; }} />
+          <input ref={upload} type="file" accept="application/pdf,image/*" multiple hidden onChange={e => { gerarComArquivos(e.target.files); e.currentTarget.value = ""; }} />
         </div>
       </div>
-      {gerando && <div className="notice info" style={{ marginTop: 14 }}><LoaderCircle className="spin" /><div>{gerando}</div></div>}
+      {gerando && <div className="notice info" style={{ marginTop: 14 }}><LoaderCircle className="spin" /><div style={{ flex: 1 }}>{gerando}
+        {prog && <><div className="progress" style={{ marginTop: 10, background: "#fff" }}><div style={{ width: `${prog.total ? Math.round(prog.pagina / prog.total * 100) : 3}%`, background: "#183b8f" }} /></div>
+          <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}><small>{prog.fase}</small>{cancelar.current && <button className="btn small" onClick={() => cancelar.current?.abort()}>Parar e usar o que já leu</button>}</div></>}
+      </div></div>}
       {erro && <div className="notice warn" style={{ marginTop: 14 }}>{erro}</div>}
       {!rel && !gerando && <div className="empty" style={{ marginTop: 16 }}><FileSearch /><h3>Nenhum relatório ainda</h3><p>Clique em <b>Gerar relatório do que falta</b>. Leva até um minuto.</p></div>}
       {rel && !gerando && <>

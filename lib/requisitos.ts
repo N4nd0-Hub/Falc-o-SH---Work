@@ -5,7 +5,12 @@ import { TIPOS, tipoPorId, diasAte } from "./catalogo-docs";
 import type { Documento, Empresa } from "./supabase";
 import { compararAcervo, extrairParcelas, type Acervo, type Comparacao } from "./acervo";
 
-export type ArquivoTexto = { titulo: string; paginas: number; texto: string; aviso?: string };
+export type ArquivoTexto = {
+  titulo: string; paginas: number; texto: string; aviso?: string;
+  origem?: { n: number; interno?: string }; // de onde veio no PNCP (para reler com OCR)
+  semTexto?: number[]; // páginas que são só imagem (escaneadas)
+  ocr?: boolean; // texto obtido por OCR
+};
 
 type Regra = { id: string; doc: string; padroes: RegExp[] };
 
@@ -14,16 +19,16 @@ export const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀
 const REGRAS: Regra[] = [
   { id: "contrato_social", doc: "contrato_social", padroes: [/ato constitutivo/, /contrato social/, /estatuto social/] },
   { id: "cnpj", doc: "cnpj", padroes: [/prova de inscricao no cadastro nacional d[ae] pessoa/, /inscricao no cnpj/, /cartao (do )?cnpj/] },
-  { id: "cnd_federal", doc: "cnd_federal", padroes: [/divida ativa da uniao/, /tributos federais/, /creditos tributarios federais/, /fazenda federal/, /receita federal/] },
+  { id: "cnd_federal", doc: "cnd_federal", padroes: [/certidao conjunta/, /divida ativa da uniao/, /tributos federais/, /creditos tributarios federais/, /fazenda federal/, /receita federal/] },
   { id: "crf_fgts", doc: "crf_fgts", padroes: [/\bfgts\b/, /fundo de garantia/] },
   { id: "cndt", doc: "cndt", padroes: [/debitos trabalhistas/, /\bcndt\b/, /inexistencia de debitos inadimplidos perante a justica do trabalho/] },
   { id: "cnd_estadual", doc: "cnd_estadual", padroes: [/fazenda (publica )?estadual/, /debitos estaduais/, /tributos estaduais/, /fazenda (publica )?do estado/] },
-  { id: "cnd_municipal", doc: "cnd_municipal", padroes: [/fazenda (publica )?municipal/, /debitos municipais/, /tributos municipais/, /fazenda (publica )?do municipio/] },
+  { id: "cnd_municipal", doc: "cnd_municipal", padroes: [/fazenda (publica )?municipal/, /debitos municipais/, /tributos municipais/, /fazenda (publica )?do municipio/, /regularidade[^.;]{0,40}perante a prefeitura/, /tributos (mobiliarios|imobiliarios)/] },
   { id: "inscricao_estadual", doc: "inscricao_estadual", padroes: [/cadastro de contribuintes estadua/, /inscricao estadual/] },
   { id: "inscricao_municipal", doc: "inscricao_municipal", padroes: [/cadastro de contribuintes municipa/, /inscricao municipal/] },
   { id: "balanco", doc: "balanco", padroes: [/balanco patrimonial/, /demonstracoes contabeis/] },
   { id: "falencia", doc: "falencia", padroes: [/falencia/, /recuperacao judicial/] },
-  { id: "crea_pj", doc: "crea_pj", padroes: [/(registro|inscricao|certidao)[^.;]{0,90}\b(crea|cau)\b/, /conselho regional de engenharia/, /entidade profissional competente/] },
+  { id: "crea_pj", doc: "crea_pj", padroes: [/registro de pessoa juridica[^.;]{0,40}(crea|cau|conselho)/, /(registro|inscricao|certidao)[^.;]{0,90}\b(crea|cau)\b/, /conselho regional de engenharia/, /entidade profissional competente/] },
   { id: "crea_rt", doc: "crea_rt", padroes: [/responsave(l|is) tecnico/] },
   { id: "cat", doc: "cat", padroes: [/acervo tecnico/, /\bcat\b/, /\bcats\b/] },
   { id: "atestado_capacidade", doc: "atestado_capacidade", padroes: [/capacidade tecnic[oa]/, /atestado(s)? de capacidade/] },
@@ -90,7 +95,8 @@ export function gerarRelatorio(opts: {
   const { documentos, empresa, abertura, valorEstimado } = opts;
   const acervos = opts.acervos || [];
   const arquivos = opts.arquivos.filter(a => a.texto && a.texto.trim().length > 200).map(a => {
-    const orig = a.texto.replace(/\s+/g, " ");
+    // junta palavras quebradas no fim da linha ("habili-\ntação") e limpa ruído comum de OCR
+    const orig = a.texto.replace(/([A-Za-zÀ-ú])-\s*\n\s*([a-zà-ú])/g, "$1$2").replace(/[|“”"]+/g, " ").replace(/\s+/g, " ");
     return { titulo: a.titulo, orig, n: norm(orig) };
   });
   const editalLido = arquivos.length > 0;
@@ -186,6 +192,9 @@ export function gerarRelatorio(opts: {
 
     const garantia = achar(tudo, [/garantia (da|de) proposta[^.;]{0,120}?(\d(?:,\d+)?)\s?%/]);
     if (garantia) alertas.push({ tipo: "atencao", titulo: "Garantia da proposta", texto: "O edital pede garantia junto com a proposta. Providencie com antecedência (seguradora/banco).", trecho: garantia.trecho });
+
+    const gc = /garantia (contratual|do contrato|para contratar|de execucao)[^%]{0,220}?(\d{1,2}(?:,\d+)?)\s?%/.exec(tudo.map(a => a.n).join(" "));
+    if (gc) { const pct = numBr(gc[2]); alertas.push({ tipo: "info", titulo: "Garantia do contrato", texto: `Quem vencer terá que apresentar garantia de ${gc[2]}% do valor do contrato antes de assinar${valorEstimado ? ` (≈ ${brl(valorEstimado * pct / 100)} sobre o valor estimado)` : ""}. Já deixe conversado com a seguradora.` }); }
 
     const declaracoes = achar(tudo, [/declaracao (de que|que)/, /declaracoes/]);
     if (declaracoes) alertas.push({ tipo: "info", titulo: "Declarações", texto: "O edital pede declarações da empresa (por exemplo, sobre menores de idade, ME/EPP e cumprimento de requisitos). Elas são preenchidas e assinadas na hora do envio." });

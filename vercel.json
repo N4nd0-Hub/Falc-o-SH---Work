@@ -1,1 +1,4 @@
-{ "regions": ["gru1"] }
+{
+  "regions": ["gru1"],
+  "crons": [{ "path": "/api/manter-ativo", "schedule": "17 9 * * *" }]
+}
