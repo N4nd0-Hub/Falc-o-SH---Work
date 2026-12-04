@@ -25,6 +25,38 @@ function fase(c: Cotacao, agora: number) {
   return { titulo: "Propostas já abertas (resultado)", alvo: null, aberta: false };
 }
 
+type Nav = "firefox" | "opera" | "edge" | "chrome" | "outro";
+function qualNavegador(): Nav {
+  const u = navigator.userAgent;
+  if (/Firefox\//.test(u)) return "firefox";
+  if (/OPR\/|Opera/.test(u)) return "opera";
+  if (/Edg\//.test(u)) return "edge";
+  if (/Chrome\//.test(u)) return "chrome";
+  return "outro";
+}
+const NOME_NAV: Record<Nav, string> = { firefox: "Mozilla Firefox", opera: "Opera / Opera GX", edge: "Microsoft Edge", chrome: "Google Chrome", outro: "seu navegador" };
+const MOSTRAR_BARRA: Record<Nav, string> = {
+  firefox: "Se a barra de favoritos não aparece embaixo do endereço, aperte Ctrl+Shift+B.",
+  opera: "Se a barra de favoritos não aparece, abra o menu do Opera → Favoritos → “Mostrar barra de favoritos” (ou Ctrl+Shift+B).",
+  edge: "Se a barra de favoritos não aparece, aperte Ctrl+Shift+B.",
+  chrome: "Se a barra de favoritos não aparece, aperte Ctrl+Shift+B.",
+  outro: "Deixe a barra de favoritos visível (geralmente Ctrl+Shift+B).",
+};
+const MANUAL: Record<Nav, string> = {
+  firefox: "Se arrastar não funcionar: clique em “Copiar código”. Depois clique com o botão direito na barra de favoritos → “Adicionar favorito…”. Em Nome escreva “Enviar p/ Falcão Work”, em URL cole o código (Ctrl+V) e clique em Salvar.",
+  opera: "Se arrastar não funcionar: clique em “Copiar código”, depois crie um favorito novo (Ctrl+D, editar), dê o nome “Enviar p/ Falcão Work” e cole o código no lugar do endereço.",
+  edge: "Se arrastar não funcionar: clique em “Copiar código”, clique com o botão direito na barra de favoritos → “Adicionar página”, dê o nome “Enviar p/ Falcão Work” e cole o código na URL.",
+  chrome: "Se arrastar não funcionar: clique em “Copiar código”, clique com o botão direito na barra de favoritos → “Adicionar página…”, dê o nome “Enviar p/ Falcão Work” e cole o código na URL.",
+  outro: "Se arrastar não funcionar: clique em “Copiar código”, crie um favorito novo com o nome “Enviar p/ Falcão Work” e cole o código no lugar do endereço.",
+};
+const POPUP: Record<Nav, string> = {
+  firefox: "Na primeira vez, o Firefox pode mostrar uma faixa amarela no alto dizendo que impediu uma janela. Clique em “Opções” → “Permitir janelas pop-up de s2gpr.sefaz.ce.gov.br” e clique no favorito de novo.",
+  opera: "Se o Opera bloquear a janela, clique no ícone de pop-up bloqueado na barra de endereço, escolha permitir sempre para o S2GPR e clique no favorito de novo.",
+  edge: "Se o Edge bloquear a janela, clique no ícone de pop-up bloqueado na barra de endereço, escolha “Sempre permitir” e clique no favorito de novo.",
+  chrome: "Se o Chrome bloquear a janela, clique no ícone de pop-up bloqueado na barra de endereço, escolha “Sempre permitir” e clique no favorito de novo.",
+  outro: "Se o navegador bloquear a janela, permita pop-ups do S2GPR e clique no favorito de novo.",
+};
+
 function significadoAlerta(a: string | null) {
   if (!a) return null;
   if (/j[áa] elaborou/i.test(a)) return { cor: "ok", texto: "Proposta da Falcão enviada" };
@@ -40,6 +72,8 @@ export default function Cotacoes() {
   const [agora, setAgora] = useState(Date.now());
   const [copiado, setCopiado] = useState(false), [mostrarBotao, setMostrarBotao] = useState(false);
   const botao = useRef<HTMLAnchorElement>(null);
+  const [nav, setNav] = useState<Nav>("outro");
+  useEffect(() => setNav(qualNavegador()), []);
 
   const carregar = () => sb().from("cotacoes_sefaz").select("*").order("abertura", { ascending: true }).then(({ data }) => setLista((data || []) as Cotacao[]));
   useEffect(() => { carregar(); const t = setInterval(() => setAgora(Date.now()), 30000); return () => clearInterval(t); }, []);
@@ -71,16 +105,19 @@ export default function Cotacoes() {
 
     {mostrarBotao && <div className="card" style={{ marginBottom: 16 }}>
       <h2>Como trazer as cotações do S2GPR</h2>
+      <div className="row" style={{ gap: 6, marginBottom: 6 }}><span className="pill info">Instruções para: {NOME_NAV[nav]}</span>
+        <select value={nav} onChange={e => setNav(e.target.value as Nav)} style={{ padding: "4px 8px", borderRadius: 8 }}>{(Object.keys(NOME_NAV) as Nav[]).map(k => <option key={k} value={k}>{k === "outro" ? "Outro navegador" : NOME_NAV[k]}</option>)}</select></div>
       <p className="muted">O S2GPR exige o login da empresa, então o Falcão Work não entra lá sozinho. Em vez disso, você usa um botão na barra de favoritos: com o S2GPR aberto e logado, um clique manda a tela para cá. Sua senha nunca passa pelo Falcão Work.</p>
       <ol className="steps-list">
-        <li><b>Instale o botão (só uma vez).</b> Arraste o botão preto abaixo até a barra de favoritos do navegador.
+        <li><b>Instale o botão (só uma vez).</b> Arraste o botão preto abaixo até a barra de favoritos do navegador. {MOSTRAR_BARRA[nav]}
           <div className="row" style={{ margin: "10px 0" }}>
             <a ref={botao} className="btn primary big" onClick={e => { e.preventDefault(); alert("Não clique aqui: arraste este botão para a barra de favoritos."); }}><MousePointerClick /> Enviar p/ Falcão Work</a>
             <button className="btn" onClick={copiar}><Copy /> {copiado ? "Copiado!" : "Copiar código"}</button>
           </div>
-          <small className="help">No Opera GX, se arrastar não funcionar: clique em “Copiar código”, depois crie um favorito novo (Ctrl+D, editar), dê o nome “Enviar p/ Falcão Work” e cole o código no lugar do endereço.</small></li>
+          <small className="help">{MANUAL[nav]}</small></li>
         <li><b>Entre no S2GPR</b> com o login da empresa e abra a lista de cotações. Use os filtros de lá (por exemplo Natureza “Obras e instalações”, situação “Recebendo propostas”, ou “só as que participo”) e clique em Pesquisar.</li>
-        <li><b>Clique no favorito.</b> Abre uma aba do Falcão Work com as 10 cotações da página. Marque as que interessam e salve. Para a próxima página do S2GPR, avance lá e clique de novo. Se o navegador bloquear a janela, permita pop-ups do S2GPR.</li>
+        <li><b>Clique no favorito.</b> Abre uma aba do Falcão Work com as 10 cotações da página. Marque as que interessam e salve. Para a próxima página do S2GPR, avance lá e clique de novo.<br /><small className="help">{POPUP[nav]}</small></li>
+        <li><b>Em outro computador ou navegador</b> (ex.: o Firefox do seu pai), entre no Falcão Work por lá e repita o passo 1. Cada navegador precisa do botão instalado uma vez.</li>
         <li><b>Posição da Falcão:</b> dentro de uma cotação, abra “Ver Resultado” (ou “Visualizar Proposta”) e clique no favorito. O Falcão Work lê a classificação e guarda o histórico.</li>
       </ol>
     </div>}

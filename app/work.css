@@ -60,7 +60,7 @@ a{color:inherit}
 .big-card.info .ic{background:var(--info-bg);color:var(--info)}
 
 .todo{display:grid;gap:10px}
-.todo a,.todo div.todo-item{display:flex;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--line);border-radius:12px;text-decoration:none;background:#fff}
+.todo a,.todo .todo-item{display:flex;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--line);border-radius:12px;text-decoration:none;background:#fff}
 .todo a:hover{border-color:#111}
 .todo .dot{width:12px;height:12px;border-radius:50%;flex:none}
 .todo b{display:block}
