@@ -9,22 +9,23 @@ var S=${JSON.stringify(site)};
 if(location.hostname.indexOf('s2gpr.sefaz.ce.gov.br')<0){alert('Use este botão dentro do site do S2GPR (Cotação Eletrônica).');return;}
 function limpa(s){return (s||'').replace(/\\s+/g,' ').trim();}
 function txt(e){if(!e)return '';var c=e.cloneNode(true);[].forEach.call(c.querySelectorAll('script,.rich-tool-tip'),function(x){x.remove();});return limpa(c.textContent);}
-var d={v:1,url:location.href,quando:new Date().toISOString(),fornecedor:limpa((document.querySelector('.lotacao')||{}).textContent),hora:limpa((document.getElementById('formRelogio:dataHora')||{}).textContent)};
+var d={v:2,url:location.href,quando:new Date().toISOString(),fornecedor:limpa((document.querySelector('.lotacao')||{}).textContent),hora:limpa((document.getElementById('formRelogio:dataHora')||{}).textContent)};
 var t=document.getElementById('formularioDeCrud:pagedDataTable');
 if(t&&t.tBodies[0]){d.tipo='lista';d.linhas=[].map.call(t.tBodies[0].rows,function(r){var c=r.cells,tip=c[5]&&c[5].querySelector('[id$=content]'),img=c[2]&&c[2].querySelector('img');return{coep:txt(c[1]),alerta:img?img.title:'',status:txt(c[3]),viproc:txt(c[4]),objeto:tip?limpa(tip.textContent):txt(c[5]),promotor:txt(c[6]),tipo:txt(c[7]),datas:txt(c[8])};}).filter(function(x){return x.coep;});
 d.total=limpa((document.getElementById('formularioDeCrud:outputNumeracaoInferior')||{}).textContent);}
 else{d.tipo='pagina';var m=document.querySelector('.conteudoCentral')||document.body;d.titulo=limpa((document.querySelector('.breadcrumb')||{}).textContent)||document.title;d.texto=m.innerText.slice(0,40000);
 d.tabelas=[].map.call(m.querySelectorAll('table'),function(tb){return [].map.call(tb.rows,function(r){return [].map.call(r.cells,function(c){return limpa(c.innerText);});}).filter(function(r){return r.join('').length;});}).filter(function(x){return x.length>1&&x.length<400;}).slice(0,20);}
-var w=window.open(S+'/cotacoes/importar#'+encodeURIComponent(JSON.stringify(d)),'_blank');
-if(!w)alert('O navegador bloqueou a janela. Permita pop-ups para s2gpr.sefaz.ce.gov.br e clique de novo.');
+var U=S+'/cotacoes/importar#'+encodeURIComponent(JSON.stringify(d)),w=null;
+try{w=window.open(U,'_blank');}catch(e){}
+if(!w)location.href=U;
 })();`;
   return "javascript:" + encodeURIComponent(fonte.replace(/\n/g, ""));
 }
 
 export type LinhaLista = { coep: string; alerta: string; status: string; viproc: string; objeto: string; promotor: string; tipo: string; datas: string };
 export type Envio =
-  | { v: 1; tipo: "lista"; url: string; quando: string; fornecedor: string; hora: string; linhas: LinhaLista[]; total?: string }
-  | { v: 1; tipo: "pagina"; url: string; quando: string; fornecedor: string; hora: string; titulo: string; texto: string; tabelas: string[][][] };
+  | { v: number; tipo: "lista"; url: string; quando: string; fornecedor: string; hora: string; linhas: LinhaLista[]; total?: string }
+  | { v: number; tipo: "pagina"; url: string; quando: string; fornecedor: string; hora: string; titulo: string; texto: string; tabelas: string[][][] };
 
 /** "04/12/2026 12:00" (horário de Fortaleza) → ISO com fuso */
 export function dataFortaleza(s: string | undefined | null): string | null {

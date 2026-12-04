@@ -50,11 +50,11 @@ const MANUAL: Record<Nav, string> = {
   outro: "Se arrastar não funcionar: clique em “Copiar código”, crie um favorito novo com o nome “Enviar p/ Falcão Work” e cole o código no lugar do endereço.",
 };
 const POPUP: Record<Nav, string> = {
-  firefox: "Na primeira vez, o Firefox pode mostrar uma faixa amarela no alto dizendo que impediu uma janela. Clique em “Opções” → “Permitir janelas pop-up de s2gpr.sefaz.ce.gov.br” e clique no favorito de novo.",
-  opera: "Se o Opera bloquear a janela, clique no ícone de pop-up bloqueado na barra de endereço, escolha permitir sempre para o S2GPR e clique no favorito de novo.",
-  edge: "Se o Edge bloquear a janela, clique no ícone de pop-up bloqueado na barra de endereço, escolha “Sempre permitir” e clique no favorito de novo.",
-  chrome: "Se o Chrome bloquear a janela, clique no ícone de pop-up bloqueado na barra de endereço, escolha “Sempre permitir” e clique no favorito de novo.",
-  outro: "Se o navegador bloquear a janela, permita pop-ups do S2GPR e clique no favorito de novo.",
+  firefox: "Se o Firefox bloquear a janela nova, o Falcão Work abre na própria aba; depois de salvar, clique em “Voltar para o S2GPR”.",
+  opera: "Se o Opera bloquear a janela nova, o Falcão Work abre na própria aba; depois de salvar, clique em “Voltar para o S2GPR”.",
+  edge: "Se o Edge bloquear a janela nova, o Falcão Work abre na própria aba; depois de salvar, clique em “Voltar para o S2GPR”.",
+  chrome: "Se o Chrome bloquear a janela nova, o Falcão Work abre na própria aba; depois de salvar, clique em “Voltar para o S2GPR”.",
+  outro: "Se o navegador bloquear a janela nova, o Falcão Work abre na própria aba; depois de salvar, clique em “Voltar para o S2GPR”.",
 };
 
 function significadoAlerta(a: string | null) {
@@ -109,7 +109,7 @@ export default function Cotacoes() {
         <select value={nav} onChange={e => setNav(e.target.value as Nav)} style={{ padding: "4px 8px", borderRadius: 8 }}>{(Object.keys(NOME_NAV) as Nav[]).map(k => <option key={k} value={k}>{k === "outro" ? "Outro navegador" : NOME_NAV[k]}</option>)}</select></div>
       <p className="muted">O S2GPR exige o login da empresa, então o Falcão Work não entra lá sozinho. Em vez disso, você usa um botão na barra de favoritos: com o S2GPR aberto e logado, um clique manda a tela para cá. Sua senha nunca passa pelo Falcão Work.</p>
       <ol className="steps-list">
-        <li><b>Instale o botão (só uma vez).</b> Arraste o botão preto abaixo até a barra de favoritos do navegador. {MOSTRAR_BARRA[nav]}
+        <li><b>Instale o botão (só uma vez).</b> <span className="pill warn">Botão atualizado em 04/12, 16h30: se você instalou antes disso, apague o favorito antigo e arraste este de novo.</span><br /> Arraste o botão preto abaixo até a barra de favoritos do navegador. {MOSTRAR_BARRA[nav]}
           <div className="row" style={{ margin: "10px 0" }}>
             <a ref={botao} className="btn primary big" onClick={e => { e.preventDefault(); alert("Não clique aqui: arraste este botão para a barra de favoritos."); }}><MousePointerClick /> Enviar p/ Falcão Work</a>
             <button className="btn" onClick={copiar}><Copy /> {copiado ? "Copiado!" : "Copiar código"}</button>
