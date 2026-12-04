@@ -49,6 +49,11 @@ create table if not exists acervos (
   id uuid primary key default gen_random_uuid(), tipo text not null default 'outro', titulo text not null, numero text,
   profissional text, observacao text, obras jsonb not null default '[]'::jsonb, arquivo_path text, arquivo_nome text,
   criado_em timestamptz not null default now(), atualizado_em timestamptz not null default now());
+create table if not exists cotacoes_sefaz (
+  coep text primary key, status text, alerta text, viproc text, objeto text, promotor text, termo text, entrega text, tipo_aquisicao text,
+  acolhimento timestamptz, abertura timestamptz, acompanhando boolean not null default true, notas text,
+  posicao int, participantes int, nosso_valor numeric, melhor_valor numeric, detalhe jsonb, historico jsonb not null default '[]'::jsonb,
+  visto_em timestamptz not null default now(), criado_em timestamptz not null default now(), atualizado_em timestamptz not null default now());
 insert into empresa (id) values (1) on conflict do nothing;
 insert into config_busca (id) values (1) on conflict do nothing;
 `;

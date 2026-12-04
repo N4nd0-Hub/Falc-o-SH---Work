@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Award, Calculator, Building2, FolderLock, Home, LogOut, Search } from "lucide-react";
+import { Award, Calculator, Landmark, Building2, FolderLock, Home, LogOut, Search } from "lucide-react";
 import { useAuth } from "./Auth";
 
 export const NAV = [
@@ -9,6 +9,7 @@ export const NAV = [
   { href: "/licitacoes", label: "Licitações", icon: Search },
   { href: "/documentos", label: "Documentos", icon: FolderLock },
   { href: "/acervo", label: "Acervo técnico", icon: Award },
+  { href: "/cotacoes", label: "Cotações SEFAZ", icon: Landmark },
   { href: "/orcamentos", label: "Orçamentos", icon: Calculator },
   { href: "/empresa", label: "Empresa", icon: Building2 },
 ];

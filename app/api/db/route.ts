@@ -1,4 +1,16 @@
-import { q } from "@/lib/server/db";
+import { ESQUEMA, q as qBase } from "@/lib/server/db";
+
+// cria tabelas novas automaticamente na primeira vez que forem usadas
+let esquemaOk = false;
+async function q<T = Record<string, unknown>>(t: string, p: unknown[] = []): Promise<T[]> {
+  try { return await qBase<T>(t, p); }
+  catch (e) {
+    if (esquemaOk || !/does not exist/i.test(e instanceof Error ? e.message : "")) throw e;
+    for (const c of ESQUEMA.split(/;\s*\n/).map(x => x.trim()).filter(Boolean)) await qBase(c);
+    esquemaOk = true;
+    return await qBase<T>(t, p);
+  }
+}
 import { erroJson, exigirMembro, Resposta } from "@/lib/server/sessao";
 
 // API de dados do site: só para pessoas com acesso (tabela membros).
@@ -12,9 +24,10 @@ const T: Record<string, Record<string, Tipo>> = {
   config_busca: { id: "int", palavras: "arr", ufs: "arr", valor_min: "num", valor_max: "num", ultima_visita: "ts", atualizado_em: "ts" },
   licitacoes: { id: "uuid", pncp_id: "text", orgao_cnpj: "text", ano: "int", sequencial: "int", titulo: "text", objeto: "text", orgao_nome: "text", unidade_nome: "text", municipio: "text", uf: "text", modalidade: "text", valor_estimado: "num", abertura: "ts", encerramento: "ts", link_origem: "text", situacao: "text", notas: "text", relatorio: "json", relatorio_em: "ts", dados: "json", ocr: "json", fonte: "text", criado_em: "ts", atualizado_em: "ts" },
   orcamentos: { id: "text", titulo: "text", cliente: "text", municipio: "text", valor_proposta: "num", dados: "json", licitacao_id: "uuid", arquivado: "bool", criado_em: "ts", atualizado_em: "ts" },
+  cotacoes_sefaz: { coep: "text", status: "text", alerta: "text", viproc: "text", objeto: "text", promotor: "text", termo: "text", entrega: "text", tipo_aquisicao: "text", acolhimento: "ts", abertura: "ts", acompanhando: "bool", notas: "text", posicao: "int", participantes: "int", nosso_valor: "num", melhor_valor: "num", detalhe: "json", historico: "json", visto_em: "ts", criado_em: "ts", atualizado_em: "ts" },
   acervos: { id: "uuid", tipo: "text", titulo: "text", numero: "text", profissional: "text", observacao: "text", obras: "json", arquivo_path: "text", arquivo_nome: "text", criado_em: "ts", atualizado_em: "ts" },
 };
-const CHAVE: Record<string, string> = { membros: "email", empresa: "id", documentos: "id", config_busca: "id", licitacoes: "id", orcamentos: "id", acervos: "id" };
+const CHAVE: Record<string, string> = { membros: "email", empresa: "id", documentos: "id", config_busca: "id", licitacoes: "id", orcamentos: "id", acervos: "id", cotacoes_sefaz: "coep" };
 
 type Consulta = {
   tabela: string; op: "select" | "insert" | "update" | "upsert" | "delete";
