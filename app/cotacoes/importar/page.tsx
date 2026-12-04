@@ -19,11 +19,13 @@ export default function Importar() {
   useEffect(() => {
     try {
       const h = window.location.hash.slice(1);
-      if (!h) { setEnvio(null); return; }
-      const d = JSON.parse(decodeURIComponent(h)) as Envio;
+      const salvo = sessionStorage.getItem("fsw_s2gpr");
+      if (salvo) sessionStorage.removeItem("fsw_s2gpr");
+      if (!h && !salvo) { setEnvio(null); return; }
+      const d = JSON.parse(h ? decodeURIComponent(h) : salvo!) as Envio;
       window.history.replaceState(null, "", "/cotacoes/importar");
       // se o navegador bloqueou a janela nova, o botão abre aqui mesmo, na aba do S2GPR
-      setMesmaAba(!window.opener && window.history.length > 1);
+      setMesmaAba(!!h && !window.opener && window.history.length > 1);
       setEnvio(d);
     } catch { setEnvio(null); }
     carregarConfig().then(c => setPalavras(c.palavras));
@@ -71,7 +73,7 @@ export default function Importar() {
     <div className="page-head"><div><small>Cotação Eletrônica · SEFAZ-CE</small><h1>Trazer do S2GPR</h1><p>Confira o que o botão trouxe e salve no Falcão Work.</p></div>
       {mesmaAba && <button className="btn" onClick={() => window.history.back()}>← Voltar para o S2GPR</button>}</div>
     {envio === undefined ? <div className="loading"><LoaderCircle className="spin" /></div>
-      : !envio ? <div className="empty"><AlertTriangle /><h3>Nada recebido</h3><p>Abra o S2GPR, entre na lista de cotações e clique no botão <b>“Enviar p/ Falcão Work”</b> na barra de favoritos.</p><Link className="btn" href="/cotacoes">Ver como instalar o botão</Link></div>
+      : !envio ? <div className="empty"><AlertTriangle /><h3>Nada recebido</h3><p>Salve a página do S2GPR com Ctrl+S e envie o arquivo no painel de cotações, ou use o botão <b>“Enviar p/ Falcão Work”</b> na barra de favoritos.</p><Link className="btn" href="/cotacoes">Ir para o painel de cotações</Link></div>
       : feito ? <div className="card"><div className="notice ok"><CheckCircle2 /><div><b>{feito}</b>{mesmaAba ? "Volte para o S2GPR para enviar a próxima página, ou veja o painel." : "Pode fechar esta aba e continuar no S2GPR, ou ver o painel."}</div></div><div className="row" style={{ marginTop: 12 }}>{mesmaAba && <button className="btn primary" onClick={() => window.history.back()}>← Voltar para o S2GPR</button>}<Link className={mesmaAba ? "btn" : "btn primary"} href="/cotacoes">Abrir painel de cotações</Link></div></div>
       : envio.tipo === "lista" ? <div className="card">
         <div className="row" style={{ justifyContent: "space-between" }}><div><h2>{linhas.length} cotações nesta página</h2><p className="muted" style={{ margin: 0 }}>Lido às {envio.hora || dataHora(envio.quando)} • {envio.fornecedor}{envio.total ? ` • ${envio.total}` : ""}</p></div>

@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark, Clock, Copy, ExternalLink, LoaderCircle, MousePointerClick, Trash2, Trophy } from "lucide-react";
+import { Bookmark, Clock, Upload, Copy, ExternalLink, LoaderCircle, MousePointerClick, Trash2, Trophy } from "lucide-react";
 import { Shell } from "@/components/Sidebar";
 import { sb } from "@/lib/supabase";
-import { codigoBotao, type Cotacao } from "@/lib/sefaz";
+import { codigoBotao, lerArquivoS2gpr, type Cotacao } from "@/lib/sefaz";
 import { brl, dataHora } from "@/lib/dados";
 
 const S2GPR = "https://s2gpr.sefaz.ce.gov.br/cotacao-web/paginas/proposta/PropostaList.seam";
@@ -77,7 +77,7 @@ export default function Cotacoes() {
 
   const carregar = () => sb().from("cotacoes_sefaz").select("*").order("abertura", { ascending: true }).then(({ data }) => setLista((data || []) as Cotacao[]));
   useEffect(() => { carregar(); const t = setInterval(() => setAgora(Date.now()), 30000); return () => clearInterval(t); }, []);
-  useEffect(() => { if (lista && !lista.length) setMostrarBotao(true); }, [lista]);
+  
   // o React bloqueia href="javascript:", por isso colocamos o link direto no elemento
   useEffect(() => { botao.current?.setAttribute("href", codigoBotao(window.location.origin)); }, [mostrarBotao]);
 
@@ -95,6 +95,17 @@ export default function Cotacoes() {
     setLista(l => (l || []).filter(x => x.coep !== c.coep));
     await sb().from("cotacoes_sefaz").delete().eq("coep", c.coep);
   }
+  const [lendo, setLendo] = useState(false), [erroArq, setErroArq] = useState("");
+  async function enviarArquivo(f: File | undefined) {
+    if (!f) return;
+    setLendo(true); setErroArq("");
+    try {
+      const e = await lerArquivoS2gpr(f);
+      if (e.tipo === "lista" && !e.linhas.length) throw new Error("Esse arquivo não tem a lista de cotações. Clique em Pesquisar no S2GPR antes de salvar.");
+      sessionStorage.setItem("fsw_s2gpr", JSON.stringify(e));
+      window.location.href = "/cotacoes/importar";
+    } catch (err) { setErroArq(err instanceof Error ? err.message : "Não consegui ler esse arquivo."); setLendo(false); }
+  }
   async function copiar() {
     try { await navigator.clipboard.writeText(codigoBotao(window.location.origin)); setCopiado(true); setTimeout(() => setCopiado(false), 2500); } catch { alert("Não consegui copiar. Arraste o botão preto para a barra de favoritos."); }
   }
@@ -103,8 +114,16 @@ export default function Cotacoes() {
     <div className="page-head"><div><small>Cotação Eletrônica · SEFAZ-CE (S2GPR)</small><h1>Cotações SEFAZ</h1><p>Prazos, situação e posição da Falcão nas cotações do S2GPR.</p></div>
       <div className="row"><a className="btn primary" href={S2GPR} target="_blank" rel="noreferrer"><ExternalLink /> Abrir S2GPR</a><button className="btn" onClick={() => setMostrarBotao(!mostrarBotao)}><Bookmark /> {mostrarBotao ? "Esconder" : "Instalar"} o botão</button></div></div>
 
+    <div className="card" style={{ marginBottom: 16 }}>
+      <h2>Trazer cotações do S2GPR</h2>
+      <p className="muted" style={{ margin: "4px 0 10px" }}>No S2GPR, filtre e clique em <b>Pesquisar</b>. Com a lista na tela, aperte <b>Ctrl+S</b> e salve a página. Depois envie o arquivo aqui (o que termina em <b>.htm</b>). Cada arquivo traz as 10 cotações daquela página.</p>
+      <label className="btn primary big" style={{ cursor: "pointer" }}>{lendo ? <LoaderCircle className="spin" /> : <Upload />} Enviar página salva do S2GPR
+        <input type="file" accept=".htm,.html,text/html" style={{ display: "none" }} onChange={e => { enviarArquivo(e.target.files?.[0]); e.target.value = ""; }} /></label>
+      {erroArq && <div className="notice bad" style={{ marginTop: 10 }}>{erroArq}</div>}
+    </div>
+
     {mostrarBotao && <div className="card" style={{ marginBottom: 16 }}>
-      <h2>Como trazer as cotações do S2GPR</h2>
+      <h2>Opção mais rápida: botão nos favoritos</h2>
       <div className="row" style={{ gap: 6, marginBottom: 6 }}><span className="pill info">Instruções para: {NOME_NAV[nav]}</span>
         <select value={nav} onChange={e => setNav(e.target.value as Nav)} style={{ padding: "4px 8px", borderRadius: 8 }}>{(Object.keys(NOME_NAV) as Nav[]).map(k => <option key={k} value={k}>{k === "outro" ? "Outro navegador" : NOME_NAV[k]}</option>)}</select></div>
       <p className="muted">O S2GPR exige o login da empresa, então o Falcão Work não entra lá sozinho. Em vez disso, você usa um botão na barra de favoritos: com o S2GPR aberto e logado, um clique manda a tela para cá. Sua senha nunca passa pelo Falcão Work.</p>

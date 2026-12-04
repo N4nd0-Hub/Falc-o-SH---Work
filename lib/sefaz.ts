@@ -81,3 +81,30 @@ export function lerPagina(e: Extract<Envio, { tipo: "pagina" }>, nomeEmpresa = "
   const status = /Status:?\s*(Publicada|Recebendo propostas|Em negocia[çc][ãa]o|Finalizada|Deserta|Fracassada|Cancelada)/i.exec(e.texto)?.[1] || null;
   return { coep, posicao, participantes, nosso_valor: nosso, melhor_valor: melhor, status };
 }
+
+/** Lê uma página do S2GPR salva com Ctrl+S (arquivo .htm/.html) e devolve o mesmo formato do botão. */
+export async function lerArquivoS2gpr(arquivo: File): Promise<Envio> {
+  const bytes = await arquivo.arrayBuffer();
+  let html = new TextDecoder("utf-8").decode(bytes);
+  if (html.includes("�")) html = new TextDecoder("windows-1252").decode(bytes);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const limpa = (s: string | null | undefined) => (s || "").replace(/\s+/g, " ").trim();
+  const txt = (e: Element | null | undefined) => {
+    if (!e) return "";
+    const c = e.cloneNode(true) as Element;
+    c.querySelectorAll("script,.rich-tool-tip").forEach(x => x.remove());
+    return limpa(c.textContent);
+  };
+  const base = { v: 2, url: "arquivo:" + arquivo.name, quando: new Date(arquivo.lastModified || Date.now()).toISOString(), fornecedor: limpa(doc.querySelector(".lotacao")?.textContent), hora: limpa(doc.getElementById("formRelogio:dataHora")?.textContent) };
+  const t = doc.getElementById("formularioDeCrud:pagedDataTable") as HTMLTableElement | null;
+  if (t?.tBodies[0]) {
+    const linhas = Array.from(t.tBodies[0].rows).map(r => {
+      const c = r.cells, tip = c[5]?.querySelector("[id$=content]"), img = c[2]?.querySelector("img");
+      return { coep: txt(c[1]), alerta: img?.getAttribute("title") || "", status: txt(c[3]), viproc: txt(c[4]), objeto: tip ? limpa(tip.textContent) : txt(c[5]), promotor: txt(c[6]), tipo: txt(c[7]), datas: txt(c[8]) };
+    }).filter(x => x.coep);
+    return { ...base, tipo: "lista", linhas, total: limpa(doc.getElementById("formularioDeCrud:outputNumeracaoInferior")?.textContent) };
+  }
+  const m = doc.querySelector(".conteudoCentral") || doc.body;
+  const tabelas = Array.from(m.querySelectorAll("table")).map(tb => Array.from(tb.rows).map(r => Array.from(r.cells).map(c => limpa(c.textContent))).filter(r => r.join("").length)).filter(x => x.length > 1 && x.length < 400).slice(0, 20);
+  return { ...base, tipo: "pagina", titulo: limpa(doc.querySelector(".breadcrumb")?.textContent) || doc.title, texto: limpa(m.textContent).slice(0, 40000), tabelas };
+}
